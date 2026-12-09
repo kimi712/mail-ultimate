@@ -3,7 +3,7 @@
 // session_meta:<userId>）存 digest → {ua, ip, createdAt, lastActiveAt}；
 // digest 为 token uuid 前 8 位标识，完整 token 绝不返回。TTL 与 AUTH_INFO 相同（30 天）。
 // - lastActiveAt：每次鉴权成功后刷新（security.js 中间件调 touchSession，
-//   60 秒节流——同一会话 60 秒内只写一次 KV，避免每次请求都写放大；
+//   6 小时节流——同一会话 6 小时内只写一次 KV，避免每次请求都写放大；
 //   写 KV 失败不阻断请求）。登录时 recordSession 以 createdAt 初始化。
 // - 列表返回 lastActiveAt（缺失的老条目回落为 createdAt）与 device/browser
 //   （由记录时拼好的 "浏览器 / 系统 / 设备" 拆回）；IP 按 setting.log_ip_mask
@@ -19,8 +19,12 @@ import settingService from './setting-service';
 import userContext from '../security/user-context';
 
 // 同一会话两次 lastActiveAt 刷新之间的最小间隔（毫秒）：防 KV 写放大。
-// 鉴权中间件每次请求都调 touchSession，但 60 秒内只写一次。
-const TOUCH_THROTTLE_MS = 60 * 1000;
+// 鉴权中间件每次请求都调 touchSession，但节流窗口内只写一次。
+// KV 写优化：60 秒 → 6 小时。KV 免费写每天仅 1000 次，60 秒节流下活跃
+// 会话一天能写上百次（学生站 ko 命名空间日均写约 1714 次，已超标）；
+// 6 小时节流后每会话每天最多写 2-4 次，最后活跃时间粒度变粗（小时级），
+// 会话列表展示够用。
+const TOUCH_THROTTLE_MS = 6 * 3600 * 1000;
 
 const sessionService = {
 
